@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; media-src data: blob:; font-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline' data:; worker-src data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Mic Relay • Pass the mic!</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect fill='%23674cec' rx='16' width='64' height='64'/%3E%3Cpath d='M19 39L42 20' stroke='white' stroke-width='12'/%3E%3Ccircle cx='43' cy='21' r='14' fill='%23ffcf37' stroke='%23231a3c' stroke-width='4'/%3E%3Cpath d='M15 43Q1 62 38 52' fill='none' stroke='%23231a3c' stroke-width='4'/%3E%3C/svg%3E">
+<style>/*STYLE*/</style>
+</head>
+<body>
+<div id="wall" aria-hidden="true"></div>
+<div class="shell">
+<header id="nav">
+<div class="logo" aria-label="Mic Relay"><svg viewBox="0 0 66 64" aria-hidden="true"><g stroke="#211934" stroke-linejoin="round" stroke-linecap="round" stroke-width="4"><path d="M19 44Q3 66 34 55T60 58" fill="none"/><g transform="rotate(36 35 30)"><path d="M23 25L29 54H41L47 25Z" fill="#ff7fb1"/><path d="M30 50H40M35 37V42" fill="none"/><circle cx="35" cy="18.5" r="16" fill="#fffaf2"/><path d="M22 14Q28 10 38 11" fill="none" stroke="#beb0ff" stroke-width="5"/><rect x="16.5" width="37" y="15" height="7.5" rx="3.75" fill="#ffcf3c" stroke-width="3"/></g></g></svg><span>Mic <b>Relay</b></span></div>
+<nav><button class="navbtn" id="help" aria-label="How to play"><i data-i="help"></i><span>How to play</span></button><button id="full" class="navbtn circle" aria-label="Enter fullscreen" title="Fullscreen"><i data-i="full"></i></button></nav>
+</header>
+<main>
+<section class="panel" id="lobby">
+<div class="hero"><div class="glow"></div><div class="intro"><h1>Pass the mic!</h1><p>Pick a song, split the lines and sing with friends.</p></div><img id="art" draggable="false" src="data:image/png;base64,[[mascots.png]]" alt=""></div>
+<div class="columns">
+<section class="songcolumn">
+<div class="headrow"><h2><i data-i="notes"></i>Song</h2><button class="link" id="change"><i data-i="upload"></i>Change song</button></div>
+<div class="track" id="track"><div id="cover" class="cover"></div><div class="trackbody"><h3 id="songname" dir="auto"></h3><div id="meta"></div><div id="scrub"><button aria-label="Play preview" title="Play preview" class="round" id="preview"></button><div id="wave"><svg viewBox="0 0 280 40" preserveAspectRatio="none" aria-hidden="true"></svg><input class="waveinput" id="previewseek" type="range" min="0" max="1000" value="0" aria-label="Preview position"></div></div></div></div>
+<div class="songactions"><button class="btn secondary" id="edit"><i data-i="pencil"></i>Lyrics &amp; parts</button><button class="btn secondary" id="shuffle"><i data-i="shuffle"></i>Shuffle</button></div>
+</section>
+<section class="singers">
+<div class="headrow"><h2><i data-i="people"></i>Singers<span class="count" id="count"></span></h2><button class="link" id="add"><i data-i="plus"></i>Add singer</button></div>
+<div id="players"></div>
+</section>
+</div>
+<div class="actions">
+<div class="modes">
+<div class="choices" role="group" aria-label="How to play">
+<button id="continuous" aria-pressed="true">Record live</button>
+<button id="partsMode" aria-pressed="false">Record turns</button>
+<button id="practiceMode" aria-pressed="false">Practice</button>
+</div>
+<div id="modeInfo" aria-live="polite"></div>
+</div>
+<button class="btn primary large" id="start"><i data-i="mic"></i>Start recording</button></div>
+</section>
+<section id="show" class="panel" hidden></section>
+</main>
+</div>
+<dialog id="modal" aria-labelledby="modaltitle"><div id="inside"></div></dialog>
+<div id="toast" role="status" hidden></div>
+<audio id="music" preload="auto" src="data:audio/mpeg;base64,[[windows-down.mp3]]"></audio>
+<script>
+"use strict";
+/*GAME*/
+</script>
+<!--
+/*CREDITS*/
+-->
+</body></html>
