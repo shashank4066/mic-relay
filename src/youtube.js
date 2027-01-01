@@ -49,6 +49,49 @@ async function fetchYoutubeAudio(id){
  const ext=/webm/.test(type)?'.webm':/ogg/.test(type)?'.ogg':/mpeg/.test(type)?'.mp3':/aac/.test(type)?'.aac':'.m4a';
  return {blob,type,ext};
 }
+function karaokeBusyLabel(info){
+ const message=String(info&&info.message||'');
+ if(/install|setting up|creating/i.test(message))return 'Setting up vocal remover…';
+ if(/download/i.test(message))return 'Downloading vocal model…';
+ const pct=Math.max(0,Math.min(100,Number(info&&info.progress)||0));
+ return pct>=8&&pct<100?'Separating vocals… '+pct+'%':'Separating vocals…';
+}
+async function fetchInstrumental(url){
+ let res;
+ try{res=await fetch(url)}catch{throw Error('Could not download the karaoke backing from the local launcher.')}
+ if(!res.ok){let message='';try{message=(await res.json()).error||''}catch{};throw Error(message||'Could not download the karaoke backing.')}
+ const type=(res.headers.get('content-type')||'audio/mp4').split(';')[0].trim()||'audio/mp4';
+ const blob=await res.blob();
+ const ext=/wav/.test(type)?'.wav':'.m4a';
+ return {blob,type,ext};
+}
+async function separateAudio(blob,onProgress){
+ let res;
+ try{res=await fetch('api/separate',{method:'POST',headers:{'Content-Type':blob.type||'application/octet-stream'},body:blob})}
+ catch{throw Error('Could not reach the local launcher for karaoke backing. Start it with "node server.cjs" and reload.')}
+ let data=null;try{data=await res.json()}catch{}
+ if(!res.ok)throw Error((data&&data.error)||('Vocal separation failed ('+res.status+').'));
+ if(onProgress&&data)onProgress(data);
+ for(let attempt=0;data&&data.status!=='ready';attempt++){
+  if(data.status==='error')throw Error(data.error||data.message||'Vocal separation failed.');
+  if(!data.jobId)throw Error(data.message||'Vocal separation did not start.');
+  if(attempt>=1800)throw Error('Vocal separation is taking too long. Try again in a moment.');
+  await new Promise(resolve=>setTimeout(resolve,attempt<4?400:800));
+  let next=null;
+  try{
+   const r=await fetch('api/separate/status/'+encodeURIComponent(data.jobId),{cache:'no-store'});
+   next=await r.json().catch(()=>null);
+   if(!r.ok)throw Error((next&&next.error)||'Vocal separation failed.');
+  }catch(error){
+   if(error&&error.message&&!/failed to fetch|network|load failed/i.test(error.message))throw error;
+   throw Error('Lost contact with the vocal remover. Is the local launcher still running?');
+  }
+  data=next;
+  if(onProgress&&data)onProgress(data);
+ }
+ if(!data||!data.url)throw Error('Vocal separation did not return a backing track.');
+ return await fetchInstrumental(data.url);
+}
 function mountYoutubePicker({isAlive,getLyrics,hint}){
  const form=$('ytForm'),input=$('ytQuery'),go=$('ytGo'),list=$('ytList'),none=$('ytNone'),block=$('ytBlock'),warn=$('ytWarn'),checking=$('ytChecking'),ui=$('ytUi');
  const items=new Map();

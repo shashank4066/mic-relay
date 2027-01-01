@@ -244,6 +244,11 @@ input[type=range]{accent-color:#754bda}
 .ytitem[aria-selected=true]{background:#efe8ff;border-color:var(--ink);box-shadow:0 3px 0 var(--ink)}
 .ytitem[aria-selected=true]>.ic{opacity:1}
 .ytnone{margin:0 0 12px}
+.karaokeField{display:flex;gap:10px;align-items:flex-start;margin:0 0 14px;padding:11px 13px;border:2px solid var(--ink);border-radius:12px;background:#f4efff;cursor:pointer;font-weight:900}
+.karaokeField[hidden]{display:none}
+.karaokeField input{width:19px;height:19px;flex:none;margin:2px 0 0;accent-color:var(--violet)}
+.karaokeField span{display:flex;flex-direction:column;gap:2px;min-width:0}
+.karaokeField small{font-weight:700;line-height:1.3}
 .cover img{width:100%;height:100%;object-fit:cover;display:block}
 @media(hover:hover){.ytitem:hover{background:#f5f0ff;border-color:#8e7cc0}.tab[aria-selected=true]:hover{background:#714cda}}
-@media(max-width:520px){.ytitem img{width:84px;height:47px}.ytitem{padding:6px;gap:9px}.ytform .btn{padding:0 12px}}
+@media(max-width:520px){.ytitem img{width:84px;height:47px}.ytitem{padding:6px;gap:9px}.ytform .btn{padding:0 12px}.karaokeField{padding:9px 11px;gap:8px}.karaokeField small{font-size:.84rem}}

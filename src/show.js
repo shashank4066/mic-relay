@@ -145,9 +145,9 @@ function finishRecording(){
  show.innerHTML=topbar(badge)+'<div class="finish replay"><img alt="" id="artcopy"><h2>Your recording is ready!</h2><div class="inline breakdown">'+stats(rows)+'</div>'+
   '<div class="player"><div class="between"><strong id="listenLabel">Your replay</strong><span id="clipDuration">'+duration+' recorded</span></div>'+
   '<div class="listenrow"><button id="listen" class="btn primary">'+ico('play')+'Start listening</button><div class="bar"><span id="listenTime">0:00</span><input id="listenSeek" type="range" min="0" max="'+Math.max(0,length).toFixed(2)+'" value="0" step="0.01" aria-label="Replay position" disabled><span id="listenTotal">'+time(length)+'</span></div></div>'+
-  '<audio id="vocals" preload="auto"></audio><label class="backingSwitch"><input id="along" type="checkbox"> Hear the song during replay</label></div>'+
+  '<audio id="vocals" preload="auto"></audio><label class="backingSwitch"><input id="along" type="checkbox"'+(song.karaoke?' checked':'')+'> Hear '+(song.karaoke?'the karaoke backing':'the song')+' during replay</label></div>'+
   '<div class="castbox"><div class="casthead"><strong>Who sang what</strong><span>Follow along while it plays</span></div><div class="cast" id="cast">'+castHTML+'</div></div>'+
-  '<p class="muted">Press Start listening to replay. The WAV saves only your microphone audio, so save it before leaving this round.</p><div class="inline">'+button('redo',retry,'replay')+button('savewav','Save vocals WAV','download','primary')+'</div></div>';
+  '<p class="muted">'+(song.karaoke?'Press Start listening to replay your voice with the karaoke backing. Save the full mix to keep your own version, or save just the vocals.':'Press Start listening to replay. The WAV saves only your microphone audio, so save it before leaving this round.')+'</p><div class="inline">'+button('redo',retry,'replay')+button('savewav','Save vocals WAV','download',song.karaoke?'':'primary')+(song.karaoke&&backing?button('savemix','Save full mix','notes','primary'):'')+'</div></div>';
  $('artcopy').src=$('art').src;$('exit').onclick=quit;
  if(vocalsUrl)URL.revokeObjectURL(vocalsUrl);
  vocalsUrl=URL.createObjectURL(makeWav(takes));
@@ -161,7 +161,7 @@ function finishRecording(){
   const wanted=beginAt+vocals.currentTime;
   if(wanted>=song.duration){music.pause();return}
   if(seek||Math.abs(music.currentTime-wanted)>.09)music.currentTime=wanted;
-  music.volume=.45;music.playbackRate=vocals.playbackRate;
+  music.volume=song.karaoke?.55:.45;music.playbackRate=vocals.playbackRate;
   if(music.paused)music.play().catch(e=>{if(playback===vocals&&e.name!=='AbortError'){along.checked=false;toast('Backing playback unavailable. Your recording is safe.')}});
  };
  const paint=()=>{
@@ -225,6 +225,14 @@ function finishRecording(){
   const a=document.createElement('a');a.href=vocalsUrl;
   a.download=(song.title+' - Vocals'+(partial?' (partial)':'')+'.wav').replace(/[\\/:*?"<>|]/g,'_');
   document.body.append(a);a.click();a.remove()
+ };
+ const savemix=$('savemix');
+ if(savemix)savemix.onclick=()=>{
+  try{
+   const link=document.createElement('a');link.href=URL.createObjectURL(makeMixWav(takes,backing,beginAt));
+   link.download=(song.title+' - Full mix'+(partial?' (partial)':'')+'.wav').replace(/[\\/:*?"<>|]/g,'_');
+   document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(link.href),20000);
+  }catch(e){toast('Could not create the mixed song.')}
  };
  $('redo').onclick=()=>{
   if(mode==='continuous'){
@@ -433,6 +441,26 @@ function makeWav(takes){
  str(0,'RIFF');d.setUint32(4,36+2*n,true);str(8,'WAVEfmt ');d.setUint32(16,16,true);d.setUint16(20,1,true);d.setUint16(22,1,true);
  d.setUint32(24,sr,true);d.setUint32(28,sr*2,true);d.setUint16(32,2,true);d.setUint16(34,16,true);str(36,'data');d.setUint32(40,n*2,true);
  for(let i=0;i<n;i++)d.setInt16(44+i*2,Math.round(samples[i]*32767),true);
+ return new Blob([bytes],{type:'audio/wav'})
+}
+function makeMixWav(takes,bed,beginAt){
+ const sr=bed.sampleRate,at=g=>Math.round((g.start-takes[0].start)*sr);
+ const last=takes.at(-1),want=at(last)+last.data.length;
+ const start=Math.round(beginAt*sr),avail=Math.max(0,bed.length-start);
+ const n=Math.max(1,Math.min(want,avail||want));
+ const vocals=new Float32Array(n);
+ for(const g of takes)writeVocals(g,vocals,at(g));
+ const left=bed.getChannelData(0),right=bed.numberOfChannels>1?bed.getChannelData(1):left,gain=.55;
+ const mix=new Float32Array(n*2);
+ for(let i=0;i<n;i++){
+  const v=vocals[i],l=(left[start+i]||0)*gain,r=(right[start+i]||0)*gain;
+  mix[i*2]=limit(v+l,-1,1);mix[i*2+1]=limit(v+r,-1,1);
+ }
+ const bytes=new ArrayBuffer(44+n*4),d=new DataView(bytes);
+ function str(off,s){for(let i=0;i<s.length;i++)d.setUint8(off+i,s.charCodeAt(i))}
+ str(0,'RIFF');d.setUint32(4,36+n*4,true);str(8,'WAVEfmt ');d.setUint32(16,16,true);d.setUint16(20,1,true);d.setUint16(22,2,true);
+ d.setUint32(24,sr,true);d.setUint32(28,sr*4,true);d.setUint16(32,4,true);d.setUint16(34,16,true);str(36,'data');d.setUint32(40,n*4,true);
+ for(let i=0;i<n*2;i++)d.setInt16(44+i*2,Math.round(mix[i]*32767),true);
  return new Blob([bytes],{type:'audio/wav'})
 }
 window.addEventListener('pagehide',()=>{stopAudio()});

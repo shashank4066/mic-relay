@@ -75,6 +75,7 @@ $('change').onclick=()=>{
    '<label class="field" id="libraryField" hidden>Song for this round<select class="finput" id="songList"></select></label>'+
    '<label class="field">Load lyrics from a file<input id="lrc" type="file" accept=".txt,.lrc,text/plain"></label>'+
   '</div>'+
+  '<label class="karaokeField" id="karaokeField" hidden><input type="checkbox" id="karaokeMode" checked><span><strong>Karaoke backing</strong><small>Remove the original vocals and sing over the instrumental. First use sets up the vocal remover (one-time download).</small></span></label>'+
   '<label class="field">Lyrics <small id="lyricsHint">· Optional</small><textarea id="lyrics" dir="auto" rows="4" placeholder="Paste one line at a time, or add timed lyrics like [00:04.00]Sing this line"></textarea></label>'+
   '<p class="notice">Without lyrics, everyone gets an equal stretch. Songs stay on this device and the song list clears when you close the game.</p>',
   button('demo','Use demo')+button('load','Load song','notes','primary'));
@@ -95,7 +96,12 @@ $('change').onclick=()=>{
  });
  setTab('youtube');
  const yt=mountYoutubePicker({isAlive:()=>alive,getLyrics:()=>area,hint:$('lyricsHint')});
- checkHelper().then(info=>{if(alive&&!touchedTab)setTab(info?'youtube':'device')});
+ checkHelper().then(info=>{
+  if(!alive)return;
+  if(info&&info.separator&&info.separator.available)$('karaokeField').hidden=false;
+  if(!touchedTab)setTab(info?'youtube':'device');
+ });
+ const karaokeOn=()=>{const field=$('karaokeField');return !!(field&&!field.hidden&&$('karaokeMode')?.checked)};
  function setLoadBusy(label){load.disabled=!!label;load.innerHTML=label?ico('clock')+esc(label):ico('notes')+'Load song'}
  function populate(index){
   $('libraryField').hidden=!library.length;
@@ -121,23 +127,31 @@ $('change').onclick=()=>{
  }
  async function loadYoutube(item){
   const action=++reading;
+  const karaoke=karaokeOn();
   setLoadBusy('Getting audio…');
   let url='';
   try{
    const audio=await fetchYoutubeAudio(item.id);
    if(!alive||reading!==action)return;
    const safe=(item.title||'YouTube song').replace(/[\\/:*?"<>|]/g,'_').slice(0,120)||'YouTube song';
-   const file=new File([audio.blob],safe+audio.ext,{type:audio.type});
-   url=URL.createObjectURL(file);
+   const originalFile=new File([audio.blob],safe+audio.ext,{type:audio.type});
+   const existing=library.find(f=>f.yt&&f.id===item.id);
+   let karaokeFile=existing?.karaokeFile||null;
+   if(karaoke&&!karaokeFile){
+    const inst=await separateAudio(audio.blob,info=>{if(alive&&reading===action)setLoadBusy(karaokeBusyLabel(info))});
+    if(!alive||reading!==action)return;
+    karaokeFile=new File([inst.blob],safe+' (karaoke)'+inst.ext,{type:inst.type});
+   }
+   const songFile=karaoke?karaokeFile:originalFile;
+   url=URL.createObjectURL(songFile);
    const duration=await probe(url);
    if(!alive||reading!==action){URL.revokeObjectURL(url);return}
    const text=area.value,rows=parseLyrics(text,duration).filter(r=>r.t<duration);
    const problem=validate(rows,duration);if(problem)throw Error(problem);
    const thumb=item.thumb||('api/thumb/'+item.id);
-   const entry={yt:true,id:item.id,title:item.title||'YouTube song',uploader:item.uploader||'',duration,thumb,file};
-   const existing=library.find(f=>f.yt&&f.id===item.id);
+   const entry={yt:true,id:item.id,title:item.title||'YouTube song',uploader:item.uploader||'',duration,thumb,originalFile,karaokeFile:karaokeFile||null};
    if(existing)Object.assign(existing,entry);else library.push(entry);
-   setSong({title:entry.title,duration,src:url,file,rows,youtubeId:item.id,uploader:entry.uploader,thumb});
+   setSong({title:entry.title,duration,src:url,file:songFile,rows,youtubeId:item.id,uploader:entry.uploader,thumb,karaoke:!!karaoke});
    edited=/^\[relay:/im.test(text);closeDialog();openEditor();
   }catch(e){
    if(url)URL.revokeObjectURL(url);
@@ -146,16 +160,27 @@ $('change').onclick=()=>{
  }
  async function loadCachedYoutube(entry){
   const action=++reading;
-  setLoadBusy('Loading song…');
-  const url=URL.createObjectURL(entry.file);
+  const karaoke=karaokeOn();
+  const needsSeparation=karaoke&&!entry.karaokeFile;
+  setLoadBusy(needsSeparation?'Separating vocals…':'Loading song…');
+  let url='';
   try{
+   if(needsSeparation){
+    const inst=await separateAudio(entry.originalFile||entry.file,info=>{if(alive&&reading===action)setLoadBusy(karaokeBusyLabel(info))});
+    if(!alive||reading!==action)return;
+    const base=(entry.title||'YouTube song').replace(/[\\/:*?"<>|]/g,'_').slice(0,120)||'song';
+    entry.karaokeFile=new File([inst.blob],base+' (karaoke)'+inst.ext,{type:inst.type});
+   }
+   const songFile=karaoke?entry.karaokeFile:entry.originalFile;
+   url=URL.createObjectURL(songFile);
    const duration=await probe(url);
    if(!alive||reading!==action){URL.revokeObjectURL(url);return}
    const text=area.value,rows=parseLyrics(text,duration).filter(r=>r.t<duration);
    const problem=validate(rows,duration);if(problem)throw Error(problem);
-   setSong({title:entry.title,duration,src:url,file:entry.file,rows,youtubeId:entry.id,uploader:entry.uploader||'',thumb:entry.thumb});
+   entry.duration=duration;
+   setSong({title:entry.title,duration,src:url,file:songFile,rows,youtubeId:entry.id,uploader:entry.uploader||'',thumb:entry.thumb,karaoke:!!(karaoke&&entry.karaokeFile)});
    edited=/^\[relay:/im.test(text);closeDialog();openEditor();
-  }catch(e){URL.revokeObjectURL(url);if(alive&&reading===action){$('err').textContent=e.message;setLoadBusy('')}}
+  }catch(e){if(url)URL.revokeObjectURL(url);if(alive&&reading===action){$('err').textContent=e.message;setLoadBusy('')}}
  }
  populate(-1);
  list.onchange=()=>select(true);
@@ -171,7 +196,26 @@ $('change').onclick=()=>{
   const old=+list.value;populate(first);select(old!==-1&&old!==first)
  };
  $('lrc').onchange=e=>{const f=e.target.files[0];if(f)readLyrics(f)};
- $('demo').onclick=()=>{setSong(demo());closeDialog();toast('Windows Down is ready.')};
+ $('demo').onclick=async()=>{
+  if(!karaokeOn()){setSong(demo());closeDialog();toast('Windows Down is ready.');return}
+  const action=++reading,demoBtn=$('demo');
+  demoBtn.disabled=true;
+  setLoadBusy('Separating vocals…');
+  try{
+   const mime=/^data:([^;,]+)/.exec(demoUrl)?.[1]||'audio/mpeg';
+   const bin=atob(demoUrl.slice(demoUrl.indexOf(',')+1)),bytes=new Uint8Array(bin.length);
+   for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
+   const originalFile=new File([bytes],'Windows Down.mp3',{type:mime});
+   const inst=await separateAudio(originalFile,info=>{if(alive&&reading===action)setLoadBusy(karaokeBusyLabel(info))});
+   if(!alive||reading!==action)return;
+   const kFile=new File([inst.blob],'Windows Down (karaoke)'+inst.ext,{type:inst.type});
+   const url=URL.createObjectURL(kFile),base=demo();
+   setSong({...base,src:url,file:kFile,karaoke:true});
+   closeDialog();toast('Windows Down karaoke backing is ready.');
+  }catch(e){
+   if(alive&&reading===action){demoBtn.disabled=false;$('err').textContent=e.message;setLoadBusy('')}
+  }
+ };
  $('load').onclick=async()=>{
   $('err').textContent='';
   if(tab==='youtube'){
@@ -189,16 +233,27 @@ $('change').onclick=()=>{
     closeDialog();openEditor(rows);return
    }catch(e){$('err').textContent=e.message;return}
   }
-  const url=URL.createObjectURL(file);
-  $('load').disabled=true;
+  const action=++reading;
+  const karaoke=karaokeOn();
+  const title=file.name.replace(/\.[^.]+$/,'')||'My song';
+  let url='';
   try{
+   let songFile=file;
+   if(karaoke&&!file.karaokeFile){
+    setLoadBusy('Separating vocals…');
+    const inst=await separateAudio(file,info=>{if(alive&&reading===action)setLoadBusy(karaokeBusyLabel(info))});
+    if(!alive||reading!==action)return;
+    file.karaokeFile=new File([inst.blob],title+' (karaoke)'+inst.ext,{type:inst.type});
+   }
+   if(karaoke)songFile=file.karaokeFile;
+   setLoadBusy('Loading song…');
+   url=URL.createObjectURL(songFile);
    const duration=await probe(url);
-   if(!alive){URL.revokeObjectURL(url);return}
+   if(!alive||reading!==action){URL.revokeObjectURL(url);return}
    const text=area.value,rows=parseLyrics(text,duration);
    const error=validate(rows,duration);if(error)throw Error(error);
-   const title=file.name.replace(/\.[^.]+$/,'')||'My song';
-   setSong({title,duration,src:url,file,rows});edited=/^\[relay:/im.test(text);closeDialog();openEditor();
-  }catch(e){URL.revokeObjectURL(url);if(alive){$('err').textContent=e.message;$('load').disabled=false}}
+   setSong({title,duration,src:url,file:songFile,rows,karaoke:!!(karaoke&&file.karaokeFile)});edited=/^\[relay:/im.test(text);closeDialog();openEditor();
+  }catch(e){if(url)URL.revokeObjectURL(url);if(alive&&reading===action){$('err').textContent=e.message;setLoadBusy('')}}
  };
 };
 $('edit').onclick=()=>openEditor();

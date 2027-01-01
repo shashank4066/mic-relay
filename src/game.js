@@ -38,10 +38,10 @@ $('help').onclick=()=>{
  if(scene==='lobby')stopPreview();
  dialog('How to play',[
  ['people','Set up your group','Share one screen with 2–8 friends. Click a player name to change it. Each singer has a color and a character.'],
- ['notes','Choose your song','Try Windows Down and make up your own tune over the beat. Choose Change song to search YouTube for any song (when the game is opened with the bundled local launcher) or load audio and lyrics from your device. Synced lyrics are looked up automatically when available.'],
+ ['notes','Choose your song','Try Windows Down and make up your own tune over the beat. Choose Change song to search YouTube for any song (when the game is opened with the bundled local launcher) or load audio and lyrics from your device. Leave Karaoke backing ticked to remove the original vocals and sing over the instrumental. Synced lyrics are looked up automatically when available.'],
  ['shuffle','Split the parts','Choose a singer for each line in Lyrics & parts. Set a chorus to Everyone. Save LRC keeps timing and singer positions in a file you can load again with Change song.'],
  ['mic','Record together or in turns','Record live runs straight through each handoff. Record turns lets you practice or redo one part at a time. Use headphones to keep the backing out of your microphone. Choose Practice to play without a mic.'],
- ['headphones','Listen to your voices','Choose Finish & listen at any point, or play through to the end. Nothing plays by itself: press Start listening to replay your recording, tick “Hear the song during replay” to add the backing track, and follow the highlighted lines to see who sang what. The WAV always contains only the microphone audio.']
+ ['headphones','Listen to your voices','Choose Finish & listen at any point, or play through to the end. Nothing plays by itself: press Start listening to replay your recording, tick “Hear the song during replay” to add the backing track, and follow the highlighted lines to see who sang what. Karaoke songs start with the backing switched on, and Save full mix combines your voices with the instrumental. Save vocals WAV always keeps only the microphone audio.']
  ].map(([i,h,t])=>'<div class="helpitem">'+ico(i)+'<div><strong>'+h+'</strong>'+t+'</div></div>').join('')+'<p class="notice">Songs and recordings stay on this device. Save your vocals before leaving the round or refreshing the page.</p>',button('ok','Got it','check','primary'));
  $('ok').onclick=closeDialog
 };
@@ -97,7 +97,7 @@ for(const key of Object.keys(modes))$(key).onclick=()=>setMode(key);
 setMode(mode);
 function trackInfo(){
  $('songname').textContent=song.title;$('songname').title=song.title;
- $('meta').textContent=time(song.duration)+'  ·  '+song.rows.length+' '+(song.rows.length===1?'line':'lines')+(song.youtubeId?'  ·  YouTube':'');
+ $('meta').textContent=time(song.duration)+'  ·  '+song.rows.length+' '+(song.rows.length===1?'line':'lines')+(song.youtubeId?'  ·  YouTube':'')+(song.karaoke?'  ·  Karaoke backing':'');
  $('cover').innerHTML=song.thumb?'<img alt="" src="'+esc(song.thumb)+'">':song.file?ico('notes'):artCover;
  const coverImg=$('cover').querySelector('img');if(coverImg)coverImg.onerror=()=>{$('cover').innerHTML=ico('notes')};
  $('preview').innerHTML=ico('play');
