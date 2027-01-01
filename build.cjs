@@ -3,7 +3,7 @@ const path = require("node:path");
 
 const read = (name, encoding = "utf8") =>
   fs.readFileSync(path.join(__dirname, "src", name), encoding);
-const scripts = ["graphics.js", "game.js", "edit.js", "show.js"];
+const scripts = ["graphics.js", "game.js", "youtube.js", "edit.js", "show.js"];
 const notices = ["credits.txt", "lilitaone.txt", "nunito.txt"];
 
 const html = read("shell.html")

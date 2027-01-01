@@ -129,7 +129,7 @@ function recordedGroups(){
  for(const g of groups){if(!g.data)break;done.push(g);if(!g.complete)break}
  return done;
 }
-function finishRecording(autoplay=true){
+function finishRecording(){
  const takes=recordedGroups();
  if(!takes.length){if(mode==='continuous')home();else ready();return}
  stopAudio();scene='finish';
@@ -141,13 +141,20 @@ function finishRecording(autoplay=true){
  const duration=length<1?length.toFixed(1)+' s':time(length);
  const badge=partial?'Ended early':'Complete';
  const retry=mode==='continuous'?'Sing again':partial?'Return to turns':'Review turns';
- show.innerHTML=topbar(badge)+'<div class="finish replay"><img alt="" id="artcopy"><h2>Your recording is ready!</h2><div class="inline breakdown">'+stats(rows)+'</div><div class="player"><div class="between"><strong>Vocals only</strong><span id="clipDuration">'+duration+' recorded</span></div><audio id="vocals" controls preload="auto" aria-label="Replay your recording"></audio><label class="backingSwitch"><input id="along" type="checkbox"> Hear the song during replay</label></div><p class="muted">The WAV saves only your microphone audio. Save it before leaving this round.</p><div class="inline">'+button('redo',retry,'replay')+button('savewav','Save vocals WAV','download','primary')+'</div></div>';
+ const castHTML=rows.length?rows.map((r,i)=>'<div class="castline" data-i="'+i+'" style="--tag:'+hue(r.p)+'"><span class="castwho">'+(r.p===-1?ico('people'):face(r.p))+'<b dir="auto">'+esc(who(r.p))+'</b></span><span class="casttext" dir="auto">'+esc(r.text)+'</span></div>').join(''):'<p class="castempty">No lyric lines fall inside this recording.</p>';
+ show.innerHTML=topbar(badge)+'<div class="finish replay"><img alt="" id="artcopy"><h2>Your recording is ready!</h2><div class="inline breakdown">'+stats(rows)+'</div>'+
+  '<div class="player"><div class="between"><strong id="listenLabel">Your replay</strong><span id="clipDuration">'+duration+' recorded</span></div>'+
+  '<div class="listenrow"><button id="listen" class="btn primary">'+ico('play')+'Start listening</button><div class="bar"><span id="listenTime">0:00</span><input id="listenSeek" type="range" min="0" max="'+Math.max(0,length).toFixed(2)+'" value="0" step="0.01" aria-label="Replay position" disabled><span id="listenTotal">'+time(length)+'</span></div></div>'+
+  '<audio id="vocals" preload="auto"></audio><label class="backingSwitch"><input id="along" type="checkbox"> Hear the song during replay</label></div>'+
+  '<div class="castbox"><div class="casthead"><strong>Who sang what</strong><span>Follow along while it plays</span></div><div class="cast" id="cast">'+castHTML+'</div></div>'+
+  '<p class="muted">Press Start listening to replay. The WAV saves only your microphone audio, so save it before leaving this round.</p><div class="inline">'+button('redo',retry,'replay')+button('savewav','Save vocals WAV','download','primary')+'</div></div>';
  $('artcopy').src=$('art').src;$('exit').onclick=quit;
  if(vocalsUrl)URL.revokeObjectURL(vocalsUrl);
  vocalsUrl=URL.createObjectURL(makeWav(takes));
  // The separate guide follows the microphone recording and never enters its audio graph.
- const vocals=$('vocals'),along=$('along');playback=vocals;
- vocals.src=vocalsUrl;
+ const vocals=$('vocals'),along=$('along'),listen=$('listen'),seek=$('listenSeek'),posEl=$('listenTime'),totalEl=$('listenTotal'),label=$('listenLabel'),castEl=$('cast');
+ playback=vocals;
+ let castActive=-1;
  const sync=(seek=false)=>{
   if(playback!==vocals)return;
   if(!along.checked||vocals.paused||vocals.ended||vocals.seeking){music.pause();return}
@@ -157,10 +164,63 @@ function finishRecording(autoplay=true){
   music.volume=.45;music.playbackRate=vocals.playbackRate;
   if(music.paused)music.play().catch(e=>{if(playback===vocals&&e.name!=='AbortError'){along.checked=false;toast('Backing playback unavailable. Your recording is safe.')}});
  };
+ const paint=()=>{
+  if(playback!==vocals)return;
+  const max=Number.isFinite(vocals.duration)&&vocals.duration>0?vocals.duration:length;
+  const t=limit(vocals.currentTime||0,0,max);
+  if(!seek.matches(':active'))seek.value=String(t);
+  posEl.textContent=time(t);
+  let idx=-1;
+  for(let i=0;i<rows.length&&rows[i].t<=beginAt+t+.02;i++)idx=i;
+  if(idx!==castActive){
+   const old=castEl.querySelector('.castline.on');if(old)old.classList.remove('on');
+   castActive=idx;
+   const cur=castEl.querySelector('.castline[data-i="'+idx+'"]');
+   if(cur){
+    cur.classList.add('on');
+    const box=castEl.getBoundingClientRect(),item=cur.getBoundingClientRect();
+    if(item.top<box.top+4||item.bottom>box.bottom-4)castEl.scrollTop+=(item.top-box.top)-(castEl.clientHeight-item.height)/2;
+   }
+  }
+ };
+ const refresh=()=>{
+  if(playback!==vocals)return;
+  if(vocals.ended){listen.innerHTML=ico('replay')+'Listen again';label.textContent='Finished'}
+  else if(!vocals.paused){listen.innerHTML=ico('pause')+'Pause';label.textContent='Now playing'}
+  else if((vocals.currentTime||0)>.05){listen.innerHTML=ico('play')+'Resume';label.textContent='Paused'}
+  else{listen.innerHTML=ico('play')+'Start listening';label.textContent='Your replay'}
+ };
+ const frame=()=>{
+  if(playback!==vocals||vocals.paused||vocals.ended)return;
+  paint();raf=requestAnimationFrame(frame);
+ };
+ listen.onclick=()=>{
+  if(playback!==vocals)return;
+  if(vocals.paused||vocals.ended){
+   if(vocals.ended||(Number.isFinite(vocals.duration)&&vocals.currentTime>=vocals.duration-.02))vocals.currentTime=0;
+   const p=vocals.play();
+   if(p&&p.catch)p.catch(e=>{if(playback===vocals&&e.name!=='AbortError')toast('Could not play the recording.')});
+  }else vocals.pause();
+ };
+ seek.oninput=()=>{
+  if(playback!==vocals||!Number.isFinite(vocals.duration)||vocals.readyState<1)return;
+  vocals.currentTime=+seek.value;paint();
+ };
  along.onchange=()=>sync(true);
- vocals.onplay=vocals.onplaying=vocals.onseeked=vocals.onratechange=()=>sync(true);
- vocals.ontimeupdate=()=>sync();
- vocals.onwaiting=vocals.onseeking=vocals.onpause=vocals.onended=()=>{if(playback===vocals)music.pause()};
+ vocals.onloadedmetadata=()=>{
+  if(playback!==vocals)return;
+  seek.disabled=false;
+  if(Number.isFinite(vocals.duration)){seek.max=String(vocals.duration);totalEl.textContent=time(vocals.duration)}
+ };
+ vocals.onplay=()=>{if(playback!==vocals)return;sync(true);refresh();cancelAnimationFrame(raf);frame()};
+ vocals.onplaying=()=>sync(true);
+ vocals.onseeked=()=>{sync(true);paint()};
+ vocals.onratechange=()=>sync(true);
+ vocals.ontimeupdate=()=>{if(playback!==vocals)return;sync();paint()};
+ vocals.onwaiting=vocals.onseeking=()=>{if(playback===vocals)music.pause()};
+ vocals.onpause=vocals.onended=()=>{if(playback!==vocals)return;music.pause();refresh();paint()};
+ vocals.src=vocalsUrl;
+ refresh();paint();
  $('savewav').onclick=()=>{
   const a=document.createElement('a');a.href=vocalsUrl;
   a.download=(song.title+' - Vocals'+(partial?' (partial)':'')+'.wav').replace(/[\\/:*?"<>|]/g,'_');
@@ -174,7 +234,6 @@ function finishRecording(autoplay=true){
   }
   turn=partial?Math.min(groups.length-1,takes.length-(last.complete?0:1)):0;ready()
  };
- if(autoplay&&!document.hidden)vocals.play().catch(()=>{});
  window.scrollTo(0,0);
 }
 async function getBacking(){
@@ -303,7 +362,7 @@ const countIn=continuous?Math.max(0,3-song.rows[0].t):3;
   source=playSlice(backing,g.start-lead,g.end,start-lead,.74);
   activeLine=-99;
   const prior=turn>0&&!!groups[turn-1].data;
-  const save=(early=false,autoplay=true)=>{
+  const save=(early=false)=>{
    if(finished||id!==token)return;
    finished=true;
    const elapsed=Math.max(0,ac.currentTime-start);
@@ -316,13 +375,13 @@ const countIn=continuous?Math.max(0,3-song.rows[0].t):3;
    }else if(!prior&&!g.data){
     captureError('No microphone audio arrived. Check your input device, then try again.');return
    }
-   if(early||continuous){finishRecording(autoplay);if(peak<.0003&&written)toast('The microphone was silent. Check your input before recording again.');return}
+   if(early||continuous){finishRecording();if(peak<.0003&&written)toast('The microphone was silent. Check your input before recording again.');return}
    ready(peak<.01?'That take was quiet. Listen before you continue.':'')
   };
   finishCapture=save;
   stop.onclick=()=>save(true);
   const track=mic.getAudioTracks()[0];
-  track.onended=()=>{if(id===token)save(true,false)};
+  track.onended=()=>{if(id===token)save(true)};
   pause.disabled=false;
   pause.onclick=async()=>{
    if(id!==token||finished)return;

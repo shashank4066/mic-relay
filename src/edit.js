@@ -48,17 +48,58 @@ function probe(url){
   audio.preload='metadata';audio.onloadedmetadata=()=>done(audio.duration);audio.onerror=()=>done(NaN);timer=setTimeout(()=>done(NaN),15000);audio.src=url;
  });
 }
-// A session-only library. Its File objects are only read when selected.
+// A session-only library of local files and YouTube songs. Files are only read when selected.
 const library=[],sidecars=new Map();
 const basename=name=>name.replace(/\.[^.]+$/,'').toLocaleLowerCase();
+const libraryLabel=entry=>entry.yt?'YouTube · '+entry.title:entry.name;
 $('change').onclick=()=>{
  stopPreview();
- dialog('Change song','<label class="field">Add songs from your device<input type="file" multiple id="audiofile" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac,.lrc,.txt"></label><p class="muted">Choose one or more audio files. Add matching LRC files with the same names to load timed lyrics automatically.</p><label class="field" id="libraryField" hidden>Song for this round<select class="finput" id="songList"></select></label><label class="field">Lyrics <small>· Optional</small><textarea id="lyrics" dir="auto" rows="4" placeholder="Paste one line at a time, or add timed lyrics like [00:04.00]Sing this line"></textarea></label><label class="field">Load lyrics from a file<input id="lrc" type="file" accept=".txt,.lrc,text/plain"></label><p class="notice">Without lyrics, everyone gets an equal stretch. Files stay on this device and the song list clears when you close the game.</p>',button('demo','Use demo')+button('load','Load song','notes','primary'));
- let alive=true,reading=0;cancelModal=()=>{alive=false;reading++};
+ dialog('Change song',
+  '<div class="tabs" role="tablist" aria-label="Song source">'+
+   '<button type="button" class="tab" role="tab" id="tabYoutube" aria-selected="true" aria-controls="paneYoutube">YouTube</button>'+
+   '<button type="button" class="tab" role="tab" id="tabDevice" aria-selected="false" aria-controls="paneDevice">My device</button>'+
+  '</div>'+
+  '<div id="paneYoutube" role="tabpanel" aria-labelledby="tabYoutube">'+
+   '<p class="muted" id="ytChecking">Checking for the local YouTube launcher…</p>'+
+   '<div class="notice ytblock" id="ytBlock" hidden></div>'+
+   '<div id="ytUi" hidden>'+
+    '<form id="ytForm" class="ytform" autocomplete="off"><input id="ytQuery" type="search" placeholder="Search YouTube or paste a video link" aria-label="Search YouTube or paste a video link" maxlength="200"><button class="btn" id="ytGo" type="submit">Search</button></form>'+
+    '<p class="muted ytwarn" id="ytWarn" hidden></p>'+
+    '<div class="ytlist" id="ytList" role="listbox" aria-label="YouTube songs"></div>'+
+    '<p class="muted ytnone" id="ytNone" hidden></p>'+
+   '</div>'+
+  '</div>'+
+  '<div id="paneDevice" role="tabpanel" aria-labelledby="tabDevice" hidden>'+
+   '<label class="field">Add songs from your device<input type="file" multiple id="audiofile" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac,.lrc,.txt"></label>'+
+   '<p class="muted">Choose one or more audio files. Add matching LRC files with the same names to load timed lyrics automatically.</p>'+
+   '<label class="field" id="libraryField" hidden>Song for this round<select class="finput" id="songList"></select></label>'+
+   '<label class="field">Load lyrics from a file<input id="lrc" type="file" accept=".txt,.lrc,text/plain"></label>'+
+  '</div>'+
+  '<label class="field">Lyrics <small id="lyricsHint">· Optional</small><textarea id="lyrics" dir="auto" rows="4" placeholder="Paste one line at a time, or add timed lyrics like [00:04.00]Sing this line"></textarea></label>'+
+  '<p class="notice">Without lyrics, everyone gets an equal stretch. Songs stay on this device and the song list clears when you close the game.</p>',
+  button('demo','Use demo')+button('load','Load song','notes','primary'));
+ let alive=true,reading=0,tab='youtube',touchedTab=false;
+ cancelModal=()=>{alive=false;reading++};
  const list=$('songList'),area=$('lyrics'),load=$('load');
+ function setTab(name){
+  tab=name;
+  $('tabYoutube').setAttribute('aria-selected',String(name==='youtube'));
+  $('tabDevice').setAttribute('aria-selected',String(name==='device'));
+  $('paneYoutube').hidden=name!=='youtube';$('paneDevice').hidden=name!=='device';
+ }
+ $('tabYoutube').onclick=()=>{touchedTab=true;setTab('youtube')};
+ $('tabDevice').onclick=()=>{touchedTab=true;setTab('device')};
+ $('tabYoutube').parentElement.addEventListener('keydown',e=>{
+  if(e.key!=='ArrowLeft'&&e.key!=='ArrowRight')return;
+  e.preventDefault();touchedTab=true;setTab(tab==='youtube'?'device':'youtube');$(tab==='youtube'?'tabYoutube':'tabDevice').focus();
+ });
+ setTab('youtube');
+ const yt=mountYoutubePicker({isAlive:()=>alive,getLyrics:()=>area,hint:$('lyricsHint')});
+ checkHelper().then(info=>{if(alive&&!touchedTab)setTab(info?'youtube':'device')});
+ function setLoadBusy(label){load.disabled=!!label;load.innerHTML=label?ico('clock')+esc(label):ico('notes')+'Load song'}
  function populate(index){
   $('libraryField').hidden=!library.length;
-  list.innerHTML='<option value="-1">Current song · '+esc(song.title)+'</option>'+library.map((f,i)=>'<option value="'+i+'">'+esc(f.name)+'</option>').join('');
+  list.innerHTML='<option value="-1">Current song · '+esc(song.title)+'</option>'+library.map((f,i)=>'<option value="'+i+'">'+esc(libraryLabel(f))+'</option>').join('');
   list.value=String(index);
  }
  async function readLyrics(f){
@@ -69,11 +110,52 @@ $('change').onclick=()=>{
   finally{if(alive&&reading===action)load.disabled=false}
  }
  function select(clear){
-  reading++;load.disabled=false;$('err').textContent='';
+  reading++;setLoadBusy('');$('err').textContent='';
   if(clear){area.value='';$('lrc').value=''}
-  const audio=library[+list.value]||song.file;
-  const lyrics=audio&&sidecars.get(basename(audio.name));
+  const audio=library[+list.value];
+  if(audio&&audio.yt){yt.lookupLyrics(audio);return}
+  if(!audio&&song.youtubeId){yt.lookupLyrics({id:song.youtubeId,title:song.title,uploader:song.uploader||'',duration:song.duration});return}
+  const file=audio||song.file;
+  const lyrics=file&&sidecars.get(basename(file.name));
   if(lyrics)readLyrics(lyrics);
+ }
+ async function loadYoutube(item){
+  const action=++reading;
+  setLoadBusy('Getting audio…');
+  let url='';
+  try{
+   const audio=await fetchYoutubeAudio(item.id);
+   if(!alive||reading!==action)return;
+   const safe=(item.title||'YouTube song').replace(/[\\/:*?"<>|]/g,'_').slice(0,120)||'YouTube song';
+   const file=new File([audio.blob],safe+audio.ext,{type:audio.type});
+   url=URL.createObjectURL(file);
+   const duration=await probe(url);
+   if(!alive||reading!==action){URL.revokeObjectURL(url);return}
+   const text=area.value,rows=parseLyrics(text,duration).filter(r=>r.t<duration);
+   const problem=validate(rows,duration);if(problem)throw Error(problem);
+   const thumb=item.thumb||('api/thumb/'+item.id);
+   const entry={yt:true,id:item.id,title:item.title||'YouTube song',uploader:item.uploader||'',duration,thumb,file};
+   const existing=library.find(f=>f.yt&&f.id===item.id);
+   if(existing)Object.assign(existing,entry);else library.push(entry);
+   setSong({title:entry.title,duration,src:url,file,rows,youtubeId:item.id,uploader:entry.uploader,thumb});
+   edited=/^\[relay:/im.test(text);closeDialog();openEditor();
+  }catch(e){
+   if(url)URL.revokeObjectURL(url);
+   if(alive&&reading===action){$('err').textContent=e.message;setLoadBusy('')}
+  }
+ }
+ async function loadCachedYoutube(entry){
+  const action=++reading;
+  setLoadBusy('Loading song…');
+  const url=URL.createObjectURL(entry.file);
+  try{
+   const duration=await probe(url);
+   if(!alive||reading!==action){URL.revokeObjectURL(url);return}
+   const text=area.value,rows=parseLyrics(text,duration).filter(r=>r.t<duration);
+   const problem=validate(rows,duration);if(problem)throw Error(problem);
+   setSong({title:entry.title,duration,src:url,file:entry.file,rows,youtubeId:entry.id,uploader:entry.uploader||'',thumb:entry.thumb});
+   edited=/^\[relay:/im.test(text);closeDialog();openEditor();
+  }catch(e){URL.revokeObjectURL(url);if(alive&&reading===action){$('err').textContent=e.message;setLoadBusy('')}}
  }
  populate(-1);
  list.onchange=()=>select(true);
@@ -81,7 +163,7 @@ $('change').onclick=()=>{
   let first=-1,single;
   for(const file of e.target.files){
    if(/\.(lrc|txt)$/i.test(file.name)){sidecars.set(basename(file.name),file);single=file;continue}
-   let i=library.findIndex(f=>f.name===file.name&&f.size===file.size&&f.lastModified===file.lastModified);
+   let i=library.findIndex(f=>!f.yt&&f.name===file.name&&f.size===file.size&&f.lastModified===file.lastModified);
    if(i<0)i=library.push(file)-1;
    if(first<0)first=i;
   }
@@ -91,11 +173,18 @@ $('change').onclick=()=>{
  $('lrc').onchange=e=>{const f=e.target.files[0];if(f)readLyrics(f)};
  $('demo').onclick=()=>{setSong(demo());closeDialog();toast('Windows Down is ready.')};
  $('load').onclick=async()=>{
+  $('err').textContent='';
+  if(tab==='youtube'){
+   const item=yt.selected;
+   if(!item){$('err').textContent='Search YouTube or paste a video link, pick a result, then choose Load song.';return}
+   await loadYoutube(item);return;
+  }
   const file=library[+list.value];
+  if(file&&file.yt){await loadCachedYoutube(file);return}
   if(!file){
-   if(!$('lyrics').value.trim()){$('err').textContent='Choose your audio file or add lyrics for the current song.';return}
+   if(!area.value.trim()){$('err').textContent='Choose your audio file or add lyrics for the current song.';return}
    try{
-    const rows=parseLyrics($('lyrics').value,song.duration),problem=validate(rows,song.duration);
+    const rows=parseLyrics(area.value,song.duration).filter(r=>r.t<song.duration),problem=validate(rows,song.duration);
     if(problem)throw Error(problem);
     closeDialog();openEditor(rows);return
    }catch(e){$('err').textContent=e.message;return}
@@ -105,10 +194,10 @@ $('change').onclick=()=>{
   try{
    const duration=await probe(url);
    if(!alive){URL.revokeObjectURL(url);return}
-   const rows=parseLyrics($('lyrics').value,duration);
+   const text=area.value,rows=parseLyrics(text,duration);
    const error=validate(rows,duration);if(error)throw Error(error);
    const title=file.name.replace(/\.[^.]+$/,'')||'My song';
-   setSong({title,duration,src:url,file,rows});edited=/^\[relay:/im.test($('lyrics').value);closeDialog();openEditor();
+   setSong({title,duration,src:url,file,rows});edited=/^\[relay:/im.test(text);closeDialog();openEditor();
   }catch(e){URL.revokeObjectURL(url);if(alive){$('err').textContent=e.message;$('load').disabled=false}}
  };
 };
